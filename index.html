@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#16324F" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Tarawera Swim Finish Timer</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <style>
+    :root {
+      --navy: #0F2439;
+      --navy-card: #16324F;
+      --teal: #0F766E;
+      --teal-light: #14B8A6;
+      --amber: #D97706;
+      --amber-bright: #F59E0B;
+      --red: #DC2626;
+      --green: #16A34A;
+      --bg: #F1F5F9;
+      --surface: #FFFFFF;
+      --text: #0F172A;
+      --muted: #475569;
+      --border: #CBD5E1;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg); color: var(--text);
+      overscroll-behavior-y: contain;
+      user-select: none;
+    }
+
+    /* Sticky Top Stopwatch Header */
+    .header {
+      position: sticky; top: 0; z-index: 50;
+      background: var(--navy); color: #FFF;
+      padding: 10px 12px 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.22);
+    }
+    .top-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; margin-bottom: 6px; font-size: 12px;
+    }
+    .brand { font-weight: 700; letter-spacing: 0.3px; color: #E2E8F0; display: flex; align-items: center; gap: 6px; }
+    .status-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .pill {
+      padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      background: rgba(255,255,255,0.12); color: #E2E8F0;
+    }
+    .pill.ready { background: rgba(20, 184, 166, 0.25); color: #5EEAD4; border: 1px solid rgba(94,234,212,0.4); }
+    .pill.stopped { background: rgba(220, 38, 38, 0.3); color: #FCA5A5; border: 1px solid rgba(252,165,165,0.45); }
+    .install-btn {
+      background: var(--teal-light); color: #042F2E; border: none;
+      padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800;
+      cursor: pointer; display: none;
+    }
+
+    .clock-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin: 4px 0 8px;
+    }
+    .clock-display {
+      font-variant-numeric: tabular-nums;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 40px; font-weight: 800; line-height: 1; letter-spacing: -0.5px;
+      color: #FFFFFF;
+    }
+    .clock-display.stopped-text { color: #FCA5A5; }
+    .sub-stats {
+      text-align: right; font-size: 12px; color: #CBD5E1; line-height: 1.35;
+    }
+    .sub-stats strong { color: #FFF; font-size: 14px; }
+
+    /* Primary Clock Action Controls */
+    .clock-actions { display: flex; gap: 8px; }
+    .btn {
+      border: none; border-radius: 10px; font-weight: 800; font-size: 15px;
+      padding: 12px 14px; cursor: pointer; width: 100%;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: transform 0.06s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-start { background: var(--green); color: #FFF; font-size: 17px; padding: 14px; box-shadow: 0 3px 0 #15803D; }
+    .btn-stop { background: var(--red); color: #FFF; font-size: 14px; padding: 10px 12px; flex: 1; }
+    .btn-resume { background: var(--teal-light); color: #042F2E; font-size: 14px; padding: 11px 12px; flex: 1; }
+    .btn-reset { background: #334155; color: #F8FAFC; font-size: 14px; padding: 11px 12px; flex: 1; }
+
+    /* Blind Split Bar pinned directly under header when active */
+    .blind-bar-wrap {
+      margin-top: 9px;
+    }
+    .btn-blind {
+      background: var(--amber-bright); color: #1E1B18;
+      font-size: 17px; font-weight: 900; padding: 14px 12px;
+      border-radius: 10px; width: 100%; border: none;
+      box-shadow: 0 3px 0 #B45309; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .btn-blind:disabled {
+      opacity: 0.45; box-shadow: none; cursor: not-allowed;
+    }
+
+    /* Navigation Tabs */
+    .tabs {
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      background: var(--navy-card); border-top: 1px solid rgba(255,255,255,0.1);
+    }
+    .tab-btn {
+      background: none; border: none; color: #94A3B8;
+      padding: 11px 6px; font-size: 13px; font-weight: 800;
+      border-bottom: 3px solid transparent; cursor: pointer;
+    }
+    .tab-btn.active {
+      color: #FFFFFF; border-bottom-color: var(--amber-bright);
+      background: rgba(255,255,255,0.05);
+    }
+    .badge {
+      display: inline-block; padding: 1px 6px; border-radius: 999px;
+      font-size: 11px; margin-left: 3px; background: rgba(255,255,255,0.16); color: #FFF;
+    }
+    .badge.warn { background: var(--amber-bright); color: #111827; }
+
+    /* Main Content Panels */
+    .panel { display: none; padding: 12px; max-width: 640px; margin: 0 auto 48px; }
+    .panel.active { display: block; }
+
+    .toolbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; margin-bottom: 10px; background: var(--surface);
+      padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border);
+    }
+    .toolbar label { font-size: 12px; font-weight: 700; color: var(--muted); }
+    .toolbar select, .toolbar input {
+      padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border);
+      font-size: 14px; font-weight: 700; background: #F8FAFC;
+    }
+    .custom-cap-form { display: flex; gap: 6px; align-items: center; }
+    .custom-cap-form input { width: 74px; text-align: center; }
+    .btn-mini {
+      background: var(--navy-card); color: #FFF; border: none;
+      border-radius: 8px; padding: 7px 11px; font-size: 13px; font-weight: 800; cursor: pointer;
+    }
+
+    /* Recent Tap Toast Banner */
+    .last-tap {
+      background: #ECFDF5; border: 1px solid #6EE7B7; color: #065F46;
+      padding: 8px 11px; border-radius: 10px; font-size: 13px; font-weight: 700;
+      margin-bottom: 10px; display: none; align-items: center; justify-content: space-between;
+    }
+
+    /* Cap Number Grid */
+    .cap-grid {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px;
+    }
+    @media (max-width: 360px) {
+      .cap-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+    .cap-tile {
+      background: var(--surface); border: 2px solid var(--border);
+      border-radius: 11px; min-height: 62px; padding: 6px 4px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+    }
+    .cap-tile:active { transform: scale(0.95); }
+    .cap-tile .num { font-size: 21px; font-weight: 900; color: var(--text); line-height: 1.1; }
+    .cap-tile .t-sub { font-size: 11px; font-weight: 700; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .cap-tile.done {
+      background: var(--teal); border-color: #0D9488; color: #FFF;
+    }
+    .cap-tile.done .num { color: #FFF; }
+    .cap-tile.done .t-sub { color: #CCFBF1; }
+    .cap-tile.disabled { opacity: 0.5; }
+
+    /* Results List */
+    .filter-bar { display: flex; gap: 6px; margin-bottom: 10px; }
+    .chip {
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+    .chip.active { background: var(--navy-card); color: #FFF; border-color: var(--navy-card); }
+
+    .result-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 12px; margin-bottom: 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .result-card.unassigned {
+      background: #FFFBEB; border: 2px solid var(--amber-bright);
+    }
+    .res-left { display: flex; align-items: center; gap: 10px; }
+    .res-place {
+      font-size: 12px; font-weight: 800; color: var(--muted);
+      min-width: 28px;
+    }
+    .res-cap {
+      font-size: 17px; font-weight: 900; color: var(--text);
+    }
+    .res-cap.blind-lbl { color: #B45309; }
+    .res-time {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 15px; font-weight: 800; color: var(--navy-card);
+    }
+    .res-sec { font-size: 11px; color: var(--muted); }
+    .res-actions { display: flex; gap: 6px; }
+    .btn-assign {
+      background: var(--amber-bright); color: #111827; border: none;
+      padding: 7px 10px; border-radius: 8px; font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+    .btn-edit {
+      background: #E2E8F0; color: #1E293B; border: none;
+      padding: 7px 9px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+
+    /* Export Panel */
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px; margin-bottom: 12px;
+    }
+    .card h3 { margin: 0 0 6px; font-size: 15px; color: var(--navy-card); }
+    .card p { margin: 0 0 10px; font-size: 13px; color: var(--muted); line-height: 1.4; }
+    textarea.export-box {
+      width: 100%; height: 210px; padding: 10px;
+      border-radius: 8px; border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px; background: #F8FAFC; color: var(--text);
+      user-select: text;
+    }
+    .export-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .btn-primary { background: var(--navy-card); color: #FFF; padding: 12px; font-size: 14px; }
+    .btn-teal { background: var(--teal); color: #FFF; padding: 12px; font-size: 14px; }
+    .btn-outline { background: #FFF; color: var(--navy-card); border: 1px solid var(--border); padding: 11px; font-size: 13px; }
+
+    /* Modal Dialogs */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.68);
+      z-index: 100; display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border-radius: 14px; width: 100%; max-width: 420px;
+      padding: 16px; max-height: 88vh; overflow-y: auto;
+      box-shadow: 0 16px 36px rgba(0,0,0,0.3);
+    }
+    .modal h3 { margin: 0 0 6px; font-size: 17px; }
+    .modal p { margin: 0 0 12px; font-size: 13px; color: var(--muted); line-height: 1.4; }
+    .context-box {
+      background: #F1F5F9; border-radius: 8px; padding: 8px 10px;
+      font-size: 12px; color: var(--muted); margin-bottom: 12px; line-height: 1.45;
+    }
+    .quick-caps {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;
+      margin: 10px 0 14px; max-height: 210px; overflow-y: auto;
+    }
+    .quick-cap-btn {
+      padding: 10px 4px; border-radius: 8px; border: 1px solid var(--border);
+      background: #F8FAFC; font-weight: 800; font-size: 15px; cursor: pointer;
+    }
+    .modal-actions { display: flex; gap: 8px; margin-top: 12px; }
+  </style>
+</head>
+<body>
+
+  <header class="header">
+    <div class="top-bar">
+      <div class="brand">🏊 TARAWERA SWIM TIMER</div>
+      <div class="status-pills">
+        <button id="installBtn" class="install-btn">⬇ Install App</button>
+        <span id="pwaStatus" class="pill">Checking Cache...</span>
+        <span id="raceStatePill" class="pill">PRE-RACE</span>
+      </div>
+    </div>
+
+    <div class="clock-row">
+      <div id="clockDisplay" class="clock-display">00:00.0</div>
+      <div class="sub-stats">
+        <div>Logged: <strong id="statTotal">0</strong></div>
+        <div>Unassigned: <strong id="statBlind">0</strong></div>
+      </div>
+    </div>
+
+    <div id="clockActions" class="clock-actions">
+      <!-- Dynamically populated by state -->
+    </div>
+
+    <div class="blind-bar-wrap">
+      <button id="blindSplitBtn" class="btn-blind" disabled>
+        ⚡ + BLIND SPLIT (NO CAP #)
+      </button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="capture">1. Capture</button>
+    <button class="tab-btn" data-tab="results">2. Results <span id="tabBadgeResults" class="badge">0</span></button>
+    <button class="tab-btn" data-tab="export">3. Excel Export</button>
+  </nav>
+
+  <!-- TAB 1: CAPTURE -->
+  <main id="panel-capture" class="panel active">
+    <div id="lastTapBanner" class="last-tap">
+      <span id="lastTapText">Recorded</span>
+      <button id="undoLastBtn" class="btn-edit" style="padding:4px 8px;">Undo</button>
+    </div>
+
+    <div class="toolbar">
+      <div>
+        <label for="maxCapSelect">Grid Caps:</label>
+        <select id="maxCapSelect">
+          <option value="35">1 – 35</option>
+          <option value="45" selected>1 – 45</option>
+          <option value="60">1 – 60</option>
+          <option value="80">1 – 80</option>
+          <option value="100">1 – 100</option>
+        </select>
+      </div>
+      <form id="customCapForm" class="custom-cap-form">
+        <input id="customCapInput" type="number" inputmode="numeric" min="1" max="999" placeholder="Cap #" />
+        <button type="submit" class="btn-mini">Log #</button>
+      </form>
+    </div>
+
+    <div id="capGrid" class="cap-grid"></div>
+  </main>
+
+  <!-- TAB 2: RESULTS & BLIND SPLIT ASSIGNMENT -->
+  <section id="panel-results" class="panel">
+    <div class="filter-bar">
+      <button class="chip active" data-filter="all">All Finishes</button>
+      <button class="chip" data-filter="blind">Unassigned Only</button>
+    </div>
+    <div id="resultsList"></div>
+  </section>
+
+  <!-- TAB 3: EXCEL EXPORT -->
+  <section id="panel-export" class="panel">
+    <div class="card">
+      <h3>Paste Directly into Race_Day!T23</h3>
+      <p>Formatted as <code>Cap# Seconds</code> (with <code>-1 Seconds</code> for any unassigned splits), matching your dynamic Excel workbook.</p>
+      <textarea id="exportTextarea" class="export-box" readonly placeholder="No finishes recorded yet..."></textarea>
+      <div class="export-grid">
+        <button id="copyExcelBtn" class="btn btn-primary">📋 Copy for Excel</button>
+        <button id="shareAndroidBtn" class="btn btn-teal">📤 Share via Android</button>
+        <button id="downloadTxtBtn" class="btn btn-outline">⬇ Save .TXT File</button>
+        <button id="downloadCsvBtn" class="btn btn-outline">⬇ Save .CSV Backup</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Offline & Battery Resilience</h3>
+      <p style="margin-bottom:0;">
+        • <strong>Locked Screen &amp; Power Save Safe:</strong> Anchored to your Galaxy S22 hardware clock (<code>Date.now()</code>) and saved immediately to device storage.<br/>
+        • <strong>Zero Mobile Data Needed:</strong> Once opened once (or installed via <em>Add to Home screen</em>), this app runs in Flight Mode with zero reception.
+      </p>
+    </div>
+  </section>
+
+  <!-- MODAL DIALOG -->
+  <div id="modalBackdrop" class="modal-backdrop">
+    <div id="modalContent" class="modal"></div>
+  </div>
+
+  <script>
+    (function() {
+      const STORAGE_KEY = 'tarawera_swim_pwa_state_v3';
+
+      let state = {
+        status: 'idle',          // 'idle' | 'running' | 'stopped'
+        startEpochMs: null,      // Hardware wall-clock timestamp when gun went off
+        stoppedElapsedMs: 0,     // Frozen elapsed ms when stopped
+        maxCaps: 45,
+        finishes: []             // { id, cap: number (-1 for blind), elapsedMs: number, createdAt: number }
+      };
+
+      let currentFilter = 'all';
+      let lastTapId = null;
+      let deferredInstallPrompt = null;
+
+      // Load saved state immediately
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            state = Object.assign(state, parsed);
+          }
+        }
+      } catch (e) {
+        console.warn('Storage load error:', e);
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {
+          console.warn('Storage write error:', e);
+        }
+      }
+
+      function buzz(pattern) {
+        if (navigator.vibrate) {
+          try { navigator.vibrate(pattern); } catch (_) {}
+        }
+      }
+
+      function getElapsedMs() {
+        if (state.status === 'running' && state.startEpochMs) {
+          return Math.max(0, Date.now() - state.startEpochMs);
+        }
+        if (state.status === 'stopped') {
+          return Math.max(0, state.stoppedElapsedMs || 0);
+        }
+        return 0;
+      }
+
+      function formatClock(ms, includeTenths = true) {
+        const totalTenths = Math.floor(ms / 100);
+        const tenths = totalTenths % 10;
+        const totalSec = Math.floor(totalTenths / 10);
+        const sec = totalSec % 60;
+        const min = Math.floor(totalSec / 60);
+        const mm = String(min).padStart(2, '0');
+        const ss = String(sec).padStart(2, '0');
+        return includeTenths ? `${mm}:${ss}.${tenths}` : `${mm}:${ss}`;
+      }
+
+      function formatExcelSeconds(ms) {
+        return (ms / 1000).toFixed(2);
+      }
+
+      // DOM Elements
+      const clockDisplay = document.getElementById('clockDisplay');
+      const clockActions = document.getElementById('clockActions');
+      const blindSplitBtn = document.getElementById('blindSplitBtn');
+      const raceStatePill = document.getElementById('raceStatePill');
+      const statTotal = document.getElementById('statTotal');
+      const statBlind = document.getElementById('statBlind');
+      const tabBadgeResults = document.getElementById('tabBadgeResults');
+      const capGrid = document.getElementById('capGrid');
+      const maxCapSelect = document.getElementById('maxCapSelect');
+      const customCapForm = document.getElementById('customCapForm');
+      const customCapInput = document.getElementById('customCapInput');
+      const lastTapBanner = document.getElementById('lastTapBanner');
+      const lastTapText = document.getElementById('lastTapText');
+      const undoLastBtn = document.getElementById('undoLastBtn');
+      const resultsList = document.getElementById('resultsList');
+      const exportTextarea = document.getElementById('exportTextarea');
+      const modalBackdrop = document.getElementById('modalBackdrop');
+      const modalContent = document.getElementById('modalContent');
+      const pwaStatus = document.getElementById('pwaStatus');
+      const installBtn = document.getElementById('installBtn');
+
+      maxCapSelect.value = String(state.maxCaps || 45);
+
+      function updateClockUI() {
+        const ms = getElapsedMs();
+        clockDisplay.textContent = formatClock(ms, true);
+        clockDisplay.classList.toggle('stopped-text', state.status === 'stopped');
+      }
+
+      function renderHeaderControls() {
+        if (state.status === 'idle') {
+          raceStatePill.textContent = 'PRE-RACE';
+          raceStatePill.className = 'pill';
+          blindSplitBtn.disabled = true;
+          clockActions.innerHTML = `<button id="startRaceBtn" class="btn btn-start">▶ START RACE GUN</button>`;
+          document.getElementById('startRaceBtn').onclick = startRace;
+        } else if (state.status === 'running') {
+          raceStatePill.textContent = 'LIVE';
+          raceStatePill.className = 'pill ready';
+          blindSplitBtn.disabled = false;
+          clockActions.innerHTML = `<button id="stopRaceBtn" class="btn btn-stop">⏹ STOP / END RACE</button>`;
+          document.getElementById('stopRaceBtn').onclick = confirmStopRace;
+        } else if (state.status === 'stopped') {
+          raceStatePill.textContent = 'RACE STOPPED';
+          raceStatePill.className = 'pill stopped';
+          blindSplitBtn.disabled = true;
+          clockActions.innerHTML = `
+            <button id="resumeRaceBtn" class="btn btn-resume">▶ RESUME CLOCK</button>
+            <button id="resetRaceBtn" class="btn btn-reset">↺ NEW RACE / RESET</button>
+          `;
+          document.getElementById('resumeRaceBtn').onclick = resumeRace;
+          document.getElementById('resetRaceBtn').onclick = confirmResetRace;
+        }
+      }
+
+      function startRace() {
+        state.startEpochMs = Date.now();
+        state.stoppedElapsedMs = 0;
+        state.status = 'running';
+        saveState();
+        buzz(60);
+        renderAll();
+      }
+
+      function confirmStopRace() {
+        const freezePreview = formatClock(getElapsedMs(), true);
+        openModal(`
+          <h3>⏹ End Race &amp; Stop Timer?</h3>
+          <p>Current clock is <strong>${freezePreview}</strong>. Stopping freezes the race timer while keeping all ${state.finishes.length} recorded finishes safe for editing and Excel export.</p>
+          <p style="font-size:12px;">(If another swimmer is still in the water, you can tap <strong>Resume Clock</strong> at any time.)</p>
+          <div class="modal-actions">
+            <button id="cancelStopBtn" class="btn btn-outline">Keep Running</button>
+            <button id="confirmStopBtn" class="btn btn-stop">⏹ Stop Timer</button>
+          </div>
+        `);
+        document.getElementById('cancelStopBtn').onclick = closeModal;
+        document.getElementById('confirmStopBtn').onclick = () => {
+          state.stoppedElapsedMs = getElapsedMs();
+          state.status = 'stopped';
+          saveState();
+          buzz([40, 40, 80]);
+          closeModal();
+          renderAll();
+        };
+      }
+
+      function resumeRace() {
+        if (!state.startEpochMs) {
+          state.startEpochMs = Date.now() - (state.stoppedElapsedMs || 0);
+        }
+        state.status = 'running';
+        saveState();
+        buzz(50);
+        renderAll();
+      }
+
+      function confirmResetRace() {
+        openModal(`
+          <h3>↺ Start a New Race?</h3>
+          <p>This clears the stopwatch and removes all <strong>${state.finishes.length}</strong> recorded finish times from the screen.</p>
+          <button id="backupBeforeResetBtn" class="btn btn-outline" style="margin-bottom:10px;">⬇ Download Backup .TXT First</button>
+          <div class="modal-actions">
+            <button id="cancelResetBtn" class="btn btn-outline">Cancel</button>
+            <button id="confirmResetBtn" class="btn btn-stop">Clear &amp; Reset</button>
+          </div>
+        `);
+        document.getElementById('backupBeforeResetBtn').onclick = () => downloadFile('txt');
+        document.getElementById('cancelResetBtn').onclick = closeModal;
+        document.getElementById('confirmResetBtn').onclick = () => {
+          state.status = 'idle';
+          state.startEpochMs = null;
+          state.stoppedElapsedMs = 0;
+          state.finishes = [];
+          lastTapId = null;
+          lastTapBanner.style.display = 'none';
+          saveState();
+          closeModal();
+          renderAll();
+        };
+      }
+
+      function recordFinish(capNumber, customElapsedMs = null) {
+        if (state.status !== 'running' && customElapsedMs === null) {
+          openModal(`
+            <h3>Timer Not Running</h3>
+            <p>Start or resume the race clock first before tapping finish times.</p>
+            <div class="modal-actions">
+              <button id="closeWarnBtn" class="btn btn-primary">OK</button>
+            </div>
+          `);
+          document.getElementById('closeWarnBtn').onclick = closeModal;
+          return;
+        }
+        const elapsedMs = customElapsedMs !== null ? customElapsedMs : getElapsedMs();
+        const entry = {
+          id: 'f_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+          cap: capNumber,
+          elapsedMs: elapsedMs,
+          createdAt: Date.now()
+        };
+        state.finishes.push(entry);
+        state.finishes.sort((a, b) => a.elapsedMs - b.elapsedMs);
+        lastTapId = entry.id;
+        saveState();
+        buzz(35);
+        showLastTapToast(entry);
+        renderAll();
+      }
+
+      function showLastTapToast(entry) {
+        const label = entry.cap > 0 ? `Cap #${entry.cap}` : `Blind Split`;
+        lastTapText.textContent = `✓ Logged ${label} @ ${formatClock(entry.elapsedMs, true)}`;
+        lastTapBanner.style.display = 'flex';
+      }
+
+      undoLastBtn.onclick = () => {
+        if (!lastTapId) return;
+        state.finishes = state.finishes.filter(f => f.id !== lastTapId);
+        lastTapId = null;
+        lastTapBanner.style.display = 'none';
+        saveState();
+        renderAll();
+      };
+
+      blindSplitBtn.onclick = () => {
+        recordFinish(-1);
+      };
+
+      function handleCapTap(capNum) {
+        if (state.status !== 'running') {
+          recordFinish(capNum);
+          return;
+        }
+        const tapTimeMs = getElapsedMs(); // Capture exact tap instant immediately!
+        const existing = state.finishes.find(f => f.cap === capNum);
+        if (!existing) {
+          recordFinish(capNum, tapTimeMs);
+        } else {
+          openModal(`
+            <h3>Cap #${capNum} Already Finished</h3>
+            <p>Cap #${capNum} was already logged at <strong>${formatClock(existing.elapsedMs, true)}</strong>.</p>
+            <p>Do you want to update Cap #${capNum} to your new tap time (<strong>${formatClock(tapTimeMs, true)}</strong>)?</p>
+            <div class="modal-actions">
+              <button id="keepOldCapBtn" class="btn btn-outline">Keep ${formatClock(existing.elapsedMs, false)}</button>
+              <button id="overwriteCapBtn" class="btn btn-primary">Update to ${formatClock(tapTimeMs, false)}</button>
+            </div>
+          `);
+          document.getElementById('keepOldCapBtn').onclick = closeModal;
+          document.getElementById('overwriteCapBtn').onclick = () => {
+            existing.elapsedMs = tapTimeMs;
+            state.finishes.sort((a, b) => a.elapsedMs - b.elapsedMs);
+            saveState();
+            closeModal();
+            showLastTapToast(existing);
+            renderAll();
+          };
+        }
+      }
+
+      function renderCapGrid() {
+        const finishedMap = new Map();
+        state.finishes.forEach(f => {
+          if (f.cap > 0) finishedMap.set(f.cap, f);
+        });
+
+        // Include any custom cap > maxCaps so it stays visible
+        const maxN = Number(state.maxCaps) || 45;
+        const capsToShow = [];
+        for (let i = 1; i <= maxN; i++) capsToShow.push(i);
+        state.finishes.forEach(f => {
+          if (f.cap > maxN && !capsToShow.includes(f.cap)) capsToShow.push(f.cap);
+        });
+
+        capGrid.innerHTML = '';
+        capsToShow.forEach(num => {
+          const entry = finishedMap.get(num);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'cap-tile' + (entry ? ' done' : '') + (state.status !== 'running' ? ' disabled' : '');
+          btn.innerHTML = `
+            <span class="num">${num}</span>
+            <span class="t-sub">${entry ? formatClock(entry.elapsedMs, false) : 'Tap'}</span>
+          `;
+          btn.onclick = () => handleCapTap(num);
+          capGrid.appendChild(btn);
+        });
+      }
+
+      function renderResults() {
+        const total = state.finishes.length;
+        const blindCount = state.finishes.filter(f => f.cap < 0).length;
+        statTotal.textContent = String(total);
+        statBlind.textContent = String(blindCount);
+        tabBadgeResults.textContent = blindCount > 0 ? `${total} (${blindCount}?)` : String(total);
+        tabBadgeResults.className = 'badge' + (blindCount > 0 ? ' warn' : '');
+
+        const list = currentFilter === 'blind'
+          ? state.finishes.filter(f => f.cap < 0)
+          : state.finishes;
+
+        if (list.length === 0) {
+          resultsList.innerHTML = `<div class="card"><p style="margin:0;text-align:center;">${
+            currentFilter === 'blind' ? 'No unassigned blind splits!' : 'No finishes logged yet.'
+          }</p></div>`;
+          return;
+        }
+
+        resultsList.innerHTML = '';
+        state.finishes.forEach((item, idx) => {
+          if (currentFilter === 'blind' && item.cap > 0) return;
+          const card = document.createElement('div');
+          card.className = 'result-card' + (item.cap < 0 ? ' unassigned' : '');
+          const isBlind = item.cap < 0;
+          card.innerHTML = `
+            <div class="res-left">
+              <div class="res-place">#${idx + 1}</div>
+              <div>
+                <div class="res-cap ${isBlind ? 'blind-lbl' : ''}">${isBlind ? '⚠ Unassigned Split' : 'Cap #' + item.cap}</div>
+                <div class="res-sec">${formatExcelSeconds(item.elapsedMs)}s</div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <div class="res-time">${formatClock(item.elapsedMs, true)}</div>
+              <div class="res-actions">
+                ${isBlind
+                  ? `<button class="btn-assign" data-id="${item.id}">+ Assign Cap #</button>`
+                  : `<button class="btn-edit" data-id="${item.id}">Edit</button>`
+                }
+              </div>
+            </div>
+          `;
+          resultsList.appendChild(card);
+        });
+
+        resultsList.querySelectorAll('[data-id]').forEach(btn => {
+          btn.onclick = () => openAssignOrEditModal(btn.getAttribute('data-id'));
+        });
+      }
+
+      function openAssignOrEditModal(entryId) {
+        const idx = state.finishes.findIndex(f => f.id === entryId);
+        if (idx === -1) return;
+        const entry = state.finishes[idx];
+        const prev = idx > 0 ? state.finishes[idx - 1] : null;
+        const next = idx < state.finishes.length - 1 ? state.finishes[idx + 1] : null;
+
+        const usedCaps = new Set(state.finishes.filter(f => f.cap > 0 && f.id !== entry.id).map(f => f.cap));
+        const maxN = Number(state.maxCaps) || 45;
+        let quickBtnsHtml = '';
+        for (let c = 1; c <= maxN; c++) {
+          if (!usedCaps.has(c)) {
+            quickBtnsHtml += `<button type="button" class="quick-cap-btn" data-pick="${c}">${c}</button>`;
+          }
+        }
+
+        const prevTxt = prev ? `${prev.cap > 0 ? 'Cap #' + prev.cap : 'Unassigned'} (${formatClock(prev.elapsedMs, true)})` : 'None (1st finisher)';
+        const nextTxt = next ? `${next.cap > 0 ? 'Cap #' + next.cap : 'Unassigned'} (${formatClock(next.elapsedMs, true)})` : 'None (latest finisher)';
+
+        openModal(`
+          <h3>${entry.cap < 0 ? 'Assign Cap # to Split' : 'Edit Cap #' + entry.cap}</h3>
+          <div class="context-box">
+            <strong>Split Time:</strong> ${formatClock(entry.elapsedMs, true)} (${formatExcelSeconds(entry.elapsedMs)}s)<br/>
+            <strong>Finished Before:</strong> ${prevTxt}<br/>
+            <strong>Finished After:</strong> ${nextTxt}
+          </div>
+          <form id="modalCapForm" style="display:flex;gap:8px;margin-bottom:8px;">
+            <input id="modalCapInput" type="number" inputmode="numeric" min="1" max="999"
+              value="${entry.cap > 0 ? entry.cap : ''}" placeholder="Enter Cap #"
+              style="flex:1;padding:10px;border-radius:8px;border:1px solid #CBD5E1;font-size:16px;font-weight:800;" />
+            <button type="submit" class="btn-mini" style="padding:10px 16px;font-size:15px;">Save</button>
+          </form>
+          <div style="font-size:12px;font-weight:700;color:#475569;">Or tap an unused Cap #:</div>
+          <div class="quick-caps">${quickBtnsHtml || '<span style="font-size:12px;">All grid caps assigned</span>'}</div>
+          <div class="modal-actions">
+            ${entry.cap > 0 ? `<button type="button" id="makeBlindBtn" class="btn btn-outline">Mark Unassigned</button>` : ''}
+            <button type="button" id="deleteSplitBtn" class="btn btn-stop">Delete Split</button>
+            <button type="button" id="closeModalBtn" class="btn btn-outline">Close</button>
+          </div>
+        `);
+
+        function assignCapValue(newCap) {
+          if (!Number.isInteger(newCap) || newCap <= 0) return;
+          const conflict = state.finishes.find(f => f.cap === newCap && f.id !== entry.id);
+          if (conflict && !confirm(`Cap #${newCap} is already assigned to ${formatClock(conflict.elapsedMs, true)}. Swap/unassign the other entry?`)) {
+            return;
+          }
+          if (conflict) conflict.cap = -1;
+          entry.cap = newCap;
+          saveState();
+          closeModal();
+          renderAll();
+        }
+
+        document.getElementById('modalCapForm').onsubmit = (e) => {
+          e.preventDefault();
+          assignCapValue(parseInt(document.getElementById('modalCapInput').value, 10));
+        };
+        modalContent.querySelectorAll('[data-pick]').forEach(b => {
+          b.onclick = () => assignCapValue(parseInt(b.getAttribute('data-pick'), 10));
+        });
+        const makeBlindBtn = document.getElementById('makeBlindBtn');
+        if (makeBlindBtn) {
+          makeBlindBtn.onclick = () => {
+            entry.cap = -1;
+            saveState();
+            closeModal();
+            renderAll();
+          };
+        }
+        document.getElementById('deleteSplitBtn').onclick = () => {
+          if (confirm(`Delete finish split at ${formatClock(entry.elapsedMs, true)}?`)) {
+            state.finishes = state.finishes.filter(f => f.id !== entry.id);
+            saveState();
+            closeModal();
+            renderAll();
+          }
+        };
+        document.getElementById('closeModalBtn').onclick = closeModal;
+      }
+
+      function buildExcelLines() {
+        return state.finishes.map(f => `${f.cap > 0 ? f.cap : -1} ${formatExcelSeconds(f.elapsedMs)}`).join('\n');
+      }
+
+      function buildCsvLines() {
+        const header = 'Place,CapNumber,ElapsedSeconds,FormattedClock';
+        const rows = state.finishes.map((f, i) =>
+          `${i + 1},${f.cap > 0 ? f.cap : -1},${formatExcelSeconds(f.elapsedMs)},${formatClock(f.elapsedMs, true)}`
+        );
+        return [header, ...rows].join('\n');
+      }
+
+      function renderExport() {
+        exportTextarea.value = buildExcelLines();
+      }
+
+      function openModal(html) {
+        modalContent.innerHTML = html;
+        modalBackdrop.classList.add('open');
+      }
+
+      function closeModal() {
+        modalBackdrop.classList.remove('open');
+        modalContent.innerHTML = '';
+      }
+
+      modalBackdrop.addEventListener('click', (e) => {
+        if (e.target === modalBackdrop) closeModal();
+      });
+
+      // Tabs & Filters
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.onclick = () => {
+          document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+          document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+          btn.classList.add('active');
+          document.getElementById('panel-' + btn.getAttribute('data-tab')).classList.add('active');
+          renderExport();
+        };
+      });
+
+      document.querySelectorAll('.chip').forEach(chip => {
+        chip.onclick = () => {
+          document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+          chip.classList.add('active');
+          currentFilter = chip.getAttribute('data-filter');
+          renderResults();
+        };
+      });
+
+      maxCapSelect.onchange = () => {
+        state.maxCaps = parseInt(maxCapSelect.value, 10) || 45;
+        saveState();
+        renderCapGrid();
+      };
+
+      customCapForm.onsubmit = (e) => {
+        e.preventDefault();
+        const val = parseInt(customCapInput.value, 10);
+        if (Number.isInteger(val) && val > 0) {
+          customCapInput.value = '';
+          handleCapTap(val);
+        }
+      };
+
+      // Export Buttons
+      document.getElementById('copyExcelBtn').onclick = async () => {
+        const text = buildExcelLines();
+        if (!text) return alert('No finishes to copy yet.');
+        try {
+          await navigator.clipboard.writeText(text);
+          alert('Copied ' + state.finishes.length + ' rows! Paste directly into cell T23 on Race_Day.');
+        } catch (_) {
+          exportTextarea.select();
+          document.execCommand('copy');
+          alert('Copied to clipboard!');
+        }
+      };
+
+      document.getElementById('shareAndroidBtn').onclick = async () => {
+        const text = buildExcelLines();
+        if (!text) return alert('No finishes to share yet.');
+        if (navigator.share) {
+          try {
+            await navigator.share({
+              title: 'Tarawera Swim Finish Times',
+              text: text
+            });
+          } catch (_) {}
+        } else {
+          alert('Android Share sheet not available in this browser — use Copy for Excel or Save .TXT.');
+        }
+      };
+
+      function downloadFile(ext) {
+        const content = ext === 'csv' ? buildCsvLines() : buildExcelLines();
+        if (!content) return alert('No finishes recorded yet.');
+        const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const stamp = new Date().toISOString().slice(0, 10);
+        a.href = url;
+        a.download = `tarawera_swim_times_${stamp}.${ext}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      document.getElementById('downloadTxtBtn').onclick = () => downloadFile('txt');
+      document.getElementById('downloadCsvBtn').onclick = () => downloadFile('csv');
+
+      function renderAll() {
+        updateClockUI();
+        renderHeaderControls();
+        renderCapGrid();
+        renderResults();
+        renderExport();
+      }
+
+      // 100ms UI refresh + immediate wake snap on visibilitychange (after unlocking Galaxy S22)
+      setInterval(updateClockUI, 100);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) updateClockUI();
+      });
+
+      renderAll();
+
+      // PWA Service Worker & Install Prompt Registration
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js')
+            .then(() => {
+              pwaStatus.textContent = '✓ Offline Ready';
+              pwaStatus.className = 'pill ready';
+            })
+            .catch(() => {
+              pwaStatus.textContent = 'Local Mode';
+            });
+        });
+      } else {
+        pwaStatus.textContent = 'Offline Local';
+      }
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        installBtn.style.display = 'inline-block';
+      });
+
+      installBtn.onclick = async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        installBtn.style.display = 'none';
+      };
+
+      window.addEventListener('appinstalled', () => {
+        installBtn.style.display = 'none';
+        pwaStatus.textContent = '✓ App Installed';
+        pwaStatus.className = 'pill ready';
+      });
+    })();
+  </script>
+</body>
+</html>
